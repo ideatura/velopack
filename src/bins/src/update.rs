@@ -23,6 +23,7 @@ fn root_command() -> Command {
         .arg(arg!(-w --wait "Wait for the parent process to terminate before applying the update").hide(true))
         .arg(arg!(--waitPid <PID> "Wait for the specified process to terminate before applying the update").value_parser(value_parser!(u32)))
         .arg(arg!(-p --package <FILE> "Update package to apply").value_parser(value_parser!(PathBuf)))
+        .arg(arg!(--hookTimeoutSeconds <SECONDS> "Maximum time allowed for before-update and after-update hooks").value_parser(value_parser!(u64).range(1..=commands::MAX_UPDATE_HOOK_TIMEOUT_SECS)))
         .arg(arg!([EXE_ARGS] "Arguments to pass to the started executable. Must be preceded by '--'.").required(false).last(true).num_args(0..).value_parser(value_parser!(OsString)))
     )
     .subcommand(Command::new("start")
@@ -258,27 +259,38 @@ fn get_exe_args(matches: &ArgMatches) -> Option<Vec<OsString>> {
     matches.get_many::<OsString>("EXE_ARGS").map(|v| v.map(|f| f.to_os_string()).collect())
 }
 
-fn get_apply_args(matches: &ArgMatches) -> (OperationWait, bool, Option<&PathBuf>, Option<Vec<OsString>>) {
+fn get_apply_args(matches: &ArgMatches) -> (OperationWait, bool, Option<&PathBuf>, Option<Vec<OsString>>, u64) {
     let restart = !get_flag_or_false(matches, "norestart");
     let package = matches.get_one::<PathBuf>("package");
     let exe_args = get_exe_args(matches);
     let wait = get_op_wait(matches);
-    (wait, restart, package, exe_args)
+    let hook_timeout_secs = commands::configured_update_hook_timeout_secs(matches.get_one::<u64>("hookTimeoutSeconds").copied());
+    (wait, restart, package, exe_args, hook_timeout_secs)
 }
 
 fn apply(context: LocationContext, matches: &ArgMatches) -> Result<()> {
-    let (wait, restart, package, exe_args) = get_apply_args(matches);
+    let (wait, restart, package, exe_args, hook_timeout_secs) = get_apply_args(matches);
     info!("Command: Apply");
     info!("    Restart: {:?}", restart);
     info!("    Wait: {:?}", wait);
     info!("    Package: {:?}", package);
     info!("    Exe Args: {:?}", exe_args);
+    info!("    Update Hook Timeout: {}s", hook_timeout_secs);
 
     let locator = auto_locate_app_manifest(context)?;
     // Note: lock is NOT acquired here. It's acquired inside apply_package_impl
     // AFTER the self-elevation check, to avoid deadlock when the non-elevated
     // parent spawns an elevated child (both would try to lock the same file).
-    let _ = commands::apply(&locator, restart, wait, package, exe_args, commands::HookRunMode::All)?;
+    let _ = commands::apply(
+        &locator,
+        restart,
+        wait,
+        package,
+        exe_args,
+        commands::HookRunMode::All {
+            timeout_secs: hook_timeout_secs,
+        },
+    )?;
     Ok(())
 }
 
@@ -363,12 +375,22 @@ fn test_cli_parse_handles_equals_spaces() {
         "C:\\Some Path\\With = Spaces\\Package.zip",
     ];
     let matches = try_parse_command_line_matches(command.iter().map(|s| s.to_string()).collect()).unwrap();
-    let (wait, restart, package, exe_args) = get_apply_args(matches.subcommand_matches("apply").unwrap());
+    let (wait, restart, package, exe_args, _) = get_apply_args(matches.subcommand_matches("apply").unwrap());
 
     assert_eq!(wait, OperationWait::NoWait);
     assert_eq!(restart, true);
     assert_eq!(package, Some(&PathBuf::from("C:\\Some Path\\With = Spaces\\Package.zip")));
     assert_eq!(exe_args, None);
+}
+
+#[test]
+fn test_apply_cli_accepts_update_hook_timeout_override() {
+    let matches = root_command()
+        .try_get_matches_from(["Update", "apply", "--hookTimeoutSeconds", "90"])
+        .unwrap();
+    let (_, _, _, _, hook_timeout_secs) = get_apply_args(matches.subcommand_matches("apply").unwrap());
+
+    assert_eq!(hook_timeout_secs, 90);
 }
 
 #[cfg(target_os = "windows")]

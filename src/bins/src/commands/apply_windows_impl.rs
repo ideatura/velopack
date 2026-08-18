@@ -46,6 +46,10 @@ fn remove_temp_dir_timed(path: &PathBuf) {
 
 pub fn apply_package_impl(old_locator: &VelopackLocator, package: &PathBuf, hook_mode: super::HookRunMode) -> Result<VelopackLocator> {
     let root_path = old_locator.get_root_dir();
+    let update_hook_timeout_secs = match hook_mode {
+        super::HookRunMode::None => None,
+        super::HookRunMode::All { timeout_secs } | super::HookRunMode::PostOnly { timeout_secs } => Some(timeout_secs),
+    };
 
     let mut bundle = load_bundle_from_file(package).map_err(|e| {
         warn!("Deleting package {:?} to prevent update loop: {}", package, e);
@@ -66,7 +70,7 @@ pub fn apply_package_impl(old_locator: &VelopackLocator, package: &PathBuf, hook
             info!("Re-launching as administrator to update in {:?}", root_path);
 
             let packages_dir = old_locator.get_packages_dir();
-            let args: Vec<OsString> = vec![
+            let mut args: Vec<OsString> = vec![
                 "apply".into(),
                 "--norestart".into(),
                 "--package".into(),
@@ -76,6 +80,10 @@ pub fn apply_package_impl(old_locator: &VelopackLocator, package: &PathBuf, hook
                 "--packageDir".into(),
                 packages_dir.into(),
             ];
+            if let Some(timeout_secs) = update_hook_timeout_secs {
+                args.push("--hookTimeoutSeconds".into());
+                args.push(timeout_secs.to_string().into());
+            }
             let exe_path = std::env::current_exe()?;
             let work_dir: Option<String> = None; // same as this process
                                                  // NB: show_window must be true for dialogs to be shown
@@ -149,8 +157,8 @@ pub fn apply_package_impl(old_locator: &VelopackLocator, package: &PathBuf, hook
         reporter.set_indeterminate();
 
         // second, run application hooks (but don't care if it fails)
-        if hook_mode == super::HookRunMode::All {
-            crate::windows::run_hook(old_locator, constants::HOOK_CLI_OBSOLETE, 15);
+        if let super::HookRunMode::All { timeout_secs } = hook_mode {
+            crate::windows::run_hook(old_locator, constants::HOOK_CLI_OBSOLETE, timeout_secs);
         } else {
             info!("Skipping --veloapp-obsolete hook.");
         }
@@ -215,10 +223,11 @@ pub fn apply_package_impl(old_locator: &VelopackLocator, package: &PathBuf, hook
         }
 
         // seventh, we run the post-install hooks
-        if hook_mode == super::HookRunMode::All || hook_mode == super::HookRunMode::PostOnly {
-            crate::windows::run_hook(&new_locator, constants::HOOK_CLI_UPDATED, 15);
-        } else {
-            info!("Skipping --veloapp-updated hook.");
+        match hook_mode {
+            super::HookRunMode::All { timeout_secs } | super::HookRunMode::PostOnly { timeout_secs } => {
+                crate::windows::run_hook(&new_locator, constants::HOOK_CLI_UPDATED, timeout_secs);
+            }
+            super::HookRunMode::None => info!("Skipping --veloapp-updated hook."),
         }
 
         // update application shortcuts

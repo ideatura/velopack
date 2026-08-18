@@ -169,7 +169,17 @@ fn try_legacy_migration(root_dir: &PathBuf, manifest: &Manifest) -> Result<Velop
 
     info!("Applying latest full package...");
     let buf = Path::new(&package.0).to_path_buf();
-    let new_locator = super::apply(&locator, false, OperationWait::NoWait, Some(&buf), None, super::HookRunMode::PostOnly)?;
+    let update_hook_timeout_secs = super::configured_update_hook_timeout_secs(None);
+    let new_locator = super::apply(
+        &locator,
+        false,
+        OperationWait::NoWait,
+        Some(&buf),
+        None,
+        super::HookRunMode::PostOnly {
+            timeout_secs: update_hook_timeout_secs,
+        },
+    )?;
 
     info!("Removing old app-* folders...");
     shared::delete_app_prefixed_folders(root_dir);
