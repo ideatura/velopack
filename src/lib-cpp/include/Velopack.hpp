@@ -694,7 +694,8 @@ public:
      * This hook is triggered before the app is updated.
      * WARNING: This hook is run during critical stages of Velopack operations.
      * Your code will be run and then the process will exit.
-     * If your code has not completed within 30 seconds, it will be terminated.
+     * If your code has not completed within 60 seconds by default, it will be terminated.
+     * Set `VELOPACK_UPDATE_HOOK_TIMEOUT_SECONDS` to an integer from 1 through 300, inclusive, to override this timeout.
      * Only supported on windows; On other operating systems, this will never be called.
      * @param cbBeforeUpdate The callback to run before the app is updated.
      * @returns A reference to the builder.
@@ -708,7 +709,8 @@ public:
      * This hook is triggered after the app is updated.
      * WARNING: This hook is run during critical stages of Velopack operations.
      * Your code will be run and then the process will exit.
-     * If your code has not completed within 30 seconds, it will be terminated.
+     * If your code has not completed within 60 seconds by default, it will be terminated.
+     * Set `VELOPACK_UPDATE_HOOK_TIMEOUT_SECONDS` to an integer from 1 through 300, inclusive, to override this timeout.
      * Only supported on windows; On other operating systems, this will never be called.
      * @param cbAfterUpdate The callback to run after the app is updated.
      * @returns A reference to the builder.

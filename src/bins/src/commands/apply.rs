@@ -1,11 +1,15 @@
 use crate::shared::{self, OperationWait};
 use anyhow::{bail, Result};
 use std::{ffi::OsString, path::PathBuf};
+#[cfg(any(target_os = "windows", test))]
+use std::time::Duration;
 use velopack::{constants, locator, locator::VelopackLocator};
 
 pub const DEFAULT_UPDATE_HOOK_TIMEOUT_SECS: u64 = 60;
 pub const MAX_UPDATE_HOOK_TIMEOUT_SECS: u64 = 5 * 60;
 pub const UPDATE_HOOK_TIMEOUT_ENV: &str = "VELOPACK_UPDATE_HOOK_TIMEOUT_SECONDS";
+#[cfg(any(target_os = "windows", test))]
+const ELEVATED_APPLY_NON_HOOK_BUDGET_SECS: u64 = 10 * 60;
 
 #[cfg(target_os = "linux")]
 use super::apply_linux_impl::apply_package_impl;
@@ -23,6 +27,13 @@ pub enum HookRunMode {
     /// Only run post-apply hooks (e.g. --veloapp-updated). Used during legacy migration
     /// where the obsolete hook is irrelevant but the app needs to know it was updated.
     PostOnly { timeout_secs: u64 },
+}
+
+#[cfg(any(target_os = "windows", test))]
+pub(crate) fn elevated_apply_wait_timeout(child_hook_timeout_secs: u64) -> Duration {
+    // Preserve the previous ten-minute wait as the budget for extraction and apply work,
+    // then account for both hooks because the elevated child always enters apply as All.
+    Duration::from_secs(ELEVATED_APPLY_NON_HOOK_BUDGET_SECS.saturating_add(child_hook_timeout_secs.saturating_mul(2)))
 }
 
 pub fn apply(
@@ -108,7 +119,26 @@ fn is_valid_update_hook_timeout(value: u64) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{resolve_update_hook_timeout_secs, DEFAULT_UPDATE_HOOK_TIMEOUT_SECS};
+    use super::{
+        elevated_apply_wait_timeout, resolve_update_hook_timeout_secs, DEFAULT_UPDATE_HOOK_TIMEOUT_SECS, MAX_UPDATE_HOOK_TIMEOUT_SECS,
+    };
+    use std::time::Duration;
+
+    #[test]
+    fn elevated_apply_wait_timeout_uses_default_child_hook_budget() {
+        let child_hook_timeout_secs = resolve_update_hook_timeout_secs(None, None);
+
+        assert_eq!(child_hook_timeout_secs, DEFAULT_UPDATE_HOOK_TIMEOUT_SECS);
+        assert_eq!(elevated_apply_wait_timeout(child_hook_timeout_secs), Duration::from_secs(720));
+    }
+
+    #[test]
+    fn elevated_apply_wait_timeout_uses_configured_child_hook_budget() {
+        let child_hook_timeout_secs = resolve_update_hook_timeout_secs(None, Some("120"));
+
+        assert_eq!(elevated_apply_wait_timeout(child_hook_timeout_secs), Duration::from_secs(840));
+        assert_eq!(elevated_apply_wait_timeout(MAX_UPDATE_HOOK_TIMEOUT_SECS), Duration::from_secs(1200));
+    }
 
     #[test]
     fn update_hook_timeout_defaults_to_one_minute() {
