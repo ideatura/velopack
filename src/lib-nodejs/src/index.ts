@@ -80,7 +80,8 @@ export class VelopackApp {
   /**
    * WARNING: FastCallback hooks are run during critical stages of Velopack operations.
    * Your code will be run and then the process will exit.
-   * If your code has not completed within 15 seconds, it will be terminated.
+   * If your code has not completed within 60 seconds, it will be terminated.
+   * Set VELOPACK_UPDATE_HOOK_TIMEOUT_SECONDS to an integer from 1 to 300 to override this timeout.
    * Only supported on windows; On other operating systems, this will never be called.
    */
   onBeforeUpdateFastCallback(callback: VelopackHook): VelopackApp {
@@ -91,7 +92,8 @@ export class VelopackApp {
   /**
    * WARNING: FastCallback hooks are run during critical stages of Velopack operations.
    * Your code will be run and then the process will exit.
-   * If your code has not completed within 15 seconds, it will be terminated.
+   * If your code has not completed within 60 seconds, it will be terminated.
+   * Set VELOPACK_UPDATE_HOOK_TIMEOUT_SECONDS to an integer from 1 to 300 to override this timeout.
    * Only supported on windows; On other operating systems, this will never be called.
    */
   onAfterUpdateFastCallback(callback: VelopackHook): VelopackApp {

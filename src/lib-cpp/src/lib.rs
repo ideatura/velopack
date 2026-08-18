@@ -709,7 +709,8 @@ pub extern "C" fn vpkc_app_set_hook_before_uninstall(cb_before_uninstall: vpkc_h
 /// Sets a callback to be run before the app is updated.
 /// WARNING: FastCallback hooks are run during critical stages of Velopack operations.
 /// Your code will be run and then the process will exit.
-/// If your code has not completed within 30 seconds, it will be terminated.
+/// If your code has not completed within 60 seconds by default, it will be terminated.
+/// Set `VELOPACK_UPDATE_HOOK_TIMEOUT_SECONDS` to an integer from 1 through 300, inclusive, to override this timeout.
 /// Only supported on windows; On other operating systems, this will never be called.
 /// @param cb_before_update The callback to run before the app is updated. The callback takes a user data pointer and the version of the app as a string.
 #[no_mangle]
@@ -722,7 +723,8 @@ pub extern "C" fn vpkc_app_set_hook_before_update(cb_before_update: vpkc_hook_ca
 /// Sets a callback to be run after the app is updated.
 /// WARNING: FastCallback hooks are run during critical stages of Velopack operations.
 /// Your code will be run and then the process will exit.
-/// If your code has not completed within 30 seconds, it will be terminated.
+/// If your code has not completed within 60 seconds by default, it will be terminated.
+/// Set `VELOPACK_UPDATE_HOOK_TIMEOUT_SECONDS` to an integer from 1 through 300, inclusive, to override this timeout.
 /// Only supported on windows; On other operating systems, this will never be called.
 /// @param cb_after_update The callback to run after the app is updated. The callback takes a user data pointer and the version of the app as a string.
 #[no_mangle]
